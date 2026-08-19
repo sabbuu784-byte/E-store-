@@ -90,3 +90,66 @@ Any static host works: Netlify/Vercel (drag-and-drop the `store` folder) or GitH
 - Replace the "any logged-in user is an admin" policy with a real role check.
 - Add real payment processing (Stripe, Razorpay, etc.) — right now COD/Card/UPI is just a label stored on the order.
 - Consider image uploads via Supabase Storage instead of pasting image URLs.
+
+## 5. Admin role (do this once, after Step 2's tables exist)
+
+Right now anyone who signs up can reach `admin.html`. To lock that down to specific accounts:
+
+### Step A — add a `profiles` table with an admin flag
+Run this in Supabase's SQL Editor:
+
+```sql
+create table if not exists profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  email text,
+  is_admin boolean not null default false,
+  created_at timestamptz default now()
+);
+
+alter table profiles enable row level security;
+create policy "users can view own profile" on profiles for select using (auth.uid() = id);
+
+-- Auto-create a profile row whenever someone signs up
+create or replace function public.handle_new_user()
+returns trigger as $$
+begin
+  insert into public.profiles (id, email) values (new.id, new.email);
+  return new;
+end;
+$$ language plpgsql security definer;
+
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
+```
+
+### Step B — tighten products/orders policies to require admin
+This replaces the "any logged-in user can manage products" policy from Step 2 with a real check:
+
+```sql
+create or replace function public.is_admin()
+returns boolean as $$
+  select coalesce((select is_admin from public.profiles where id = auth.uid()), false);
+$$ language sql security definer stable;
+
+drop policy if exists "admins can manage products" on products;
+create policy "admins can insert products" on products for insert with check (public.is_admin());
+create policy "admins can update products" on products for update using (public.is_admin());
+create policy "admins can delete products" on products for delete using (public.is_admin());
+
+drop policy if exists "orders are readable" on orders;
+create policy "admins can read all orders" on orders for select using (public.is_admin() or auth.uid() = user_id);
+
+drop policy if exists "orders are updatable" on orders;
+create policy "admins can update orders" on orders for update using (public.is_admin());
+```
+
+### Step C — make yourself an admin
+1. Sign up normally from the storefront's Log in → Sign up form with the email you want as admin.
+2. In Supabase SQL Editor, run:
+```sql
+update profiles set is_admin = true where email = 'your-email@example.com';
+```
+3. Reload `admin.html` and log in — you're in. Any other account will see a clear "Not authorized" screen instead of the dashboard.
+
+To promote someone else later, just run the same `update profiles set is_admin = true where email = '...'` with their email.

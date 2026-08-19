@@ -46,23 +46,33 @@
   </div>
 </header>
 
-<!-- Login gate (shown when Supabase is configured and nobody's logged in) -->
+<!-- Login gate (shown when Supabase is configured and nobody's logged in / not an admin) -->
 <div id="loginGate" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
   <div class="w-full max-w-sm rounded-lg bg-white dark:bg-gray-800 p-6 shadow-xl">
-    <h3 class="text-xl font-medium mb-4">Admin log in</h3>
-    <form id="gateForm" class="space-y-3">
-      <div>
-        <label class="block text-sm font-medium mb-1">Email</label>
-        <input required type="email" name="email" class="w-full rounded border px-3 py-2 text-sm bg-transparent focus:outline-none focus:ring-2 focus:ring-primary">
-      </div>
-      <div>
-        <label class="block text-sm font-medium mb-1">Password</label>
-        <input required type="password" name="password" minlength="6" class="w-full rounded border px-3 py-2 text-sm bg-transparent focus:outline-none focus:ring-2 focus:ring-primary">
-      </div>
-      <p id="gateError" class="hidden text-sm text-red-600"></p>
-      <button type="submit" class="w-full rounded-lg bg-primary text-white py-2 font-medium hover:bg-red-600 transition-colors">Log in</button>
-    </form>
-    <p class="text-xs text-gray-500 dark:text-gray-400 mt-3">No account yet? Sign up from the storefront's login button first — any signed-in account can access this demo admin. In production, gate this behind a proper admin role.</p>
+
+    <div id="gateLoginView">
+      <h3 class="text-xl font-medium mb-4">Admin log in</h3>
+      <form id="gateForm" class="space-y-3">
+        <div>
+          <label class="block text-sm font-medium mb-1">Email</label>
+          <input required type="email" name="email" class="w-full rounded border px-3 py-2 text-sm bg-transparent focus:outline-none focus:ring-2 focus:ring-primary">
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Password</label>
+          <input required type="password" name="password" minlength="6" class="w-full rounded border px-3 py-2 text-sm bg-transparent focus:outline-none focus:ring-2 focus:ring-primary">
+        </div>
+        <p id="gateError" class="hidden text-sm text-red-600"></p>
+        <button type="submit" class="w-full rounded-lg bg-primary text-white py-2 font-medium hover:bg-red-600 transition-colors">Log in</button>
+      </form>
+      <p class="text-xs text-gray-500 dark:text-gray-400 mt-3">Sign up from the storefront's login button first, then ask an existing admin to grant your account admin access.</p>
+    </div>
+
+    <div id="gateDeniedView" class="hidden">
+      <h3 class="text-xl font-medium mb-2">Not authorized</h3>
+      <p class="text-sm text-gray-500 dark:text-gray-400 mb-4">This account doesn't have admin access. Ask an existing admin to grant it, or log in with a different account.</p>
+      <button id="gateDeniedLogout" class="w-full rounded-lg border border-gray-300 dark:border-gray-600 py-2 font-medium hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">Log out and try another account</button>
+    </div>
+
   </div>
 </div>
 
@@ -202,16 +212,38 @@
 <script type="module">
 import { Store } from './store-data.js';
 
-// ---------- Auth gate ----------
+// ---------- Auth + admin-role gate ----------
 const loginGate = document.getElementById('loginGate');
 const gateForm = document.getElementById('gateForm');
+const gateLoginView = document.getElementById('gateLoginView');
+const gateDeniedView = document.getElementById('gateDeniedView');
+
 async function checkAccess(){
   if (!Store.isConfigured) { loginGate.classList.add('hidden'); renderAdminUser(null); return true; }
+
   const user = await Store.getCurrentUser();
-  loginGate.classList.toggle('hidden', !!user);
+  if (!user) {
+    loginGate.classList.remove('hidden');
+    gateLoginView.classList.remove('hidden');
+    gateDeniedView.classList.add('hidden');
+    renderAdminUser(null);
+    return false;
+  }
+
+  const admin = await Store.isAdmin();
+  if (!admin) {
+    loginGate.classList.remove('hidden');
+    gateLoginView.classList.add('hidden');
+    gateDeniedView.classList.remove('hidden');
+    renderAdminUser(user);
+    return false;
+  }
+
+  loginGate.classList.add('hidden');
   renderAdminUser(user);
-  return !!user;
+  return true;
 }
+
 function renderAdminUser(user){
   const el = document.getElementById('adminUserArea');
   if (user) {
@@ -221,18 +253,25 @@ function renderAdminUser(user){
     el.innerHTML = `<div class="w-8 h-8 rounded-full bg-gray-300 flex items-center justify-center text-sm font-medium">AV</div>`;
   }
 }
+
 gateForm.addEventListener('submit', async (e) => {
   e.preventDefault();
   const fd = new FormData(gateForm);
   const errorEl = document.getElementById('gateError');
+  errorEl.classList.add('hidden');
   try {
     await Store.signIn(fd.get('email'), fd.get('password'));
-    await checkAccess();
-    await renderEverything();
+    const allowed = await checkAccess();
+    if (allowed) await renderEverything();
   } catch (err) {
     errorEl.textContent = err.message;
     errorEl.classList.remove('hidden');
   }
+});
+
+document.getElementById('gateDeniedLogout').addEventListener('click', async () => {
+  await Store.signOut();
+  location.reload();
 });
 
 // ---------- Theme ----------

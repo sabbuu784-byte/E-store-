@@ -14,8 +14,8 @@
    ========================================================= */
 
 // ---- 1. Fill these in to go live with Supabase ----------
-const SUPABASE_URL = 'https://nucxymmuonxrcadomeij.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_mBaLFv4uFb62RUwawpOW3w_FVKKkkl8';
+const SUPABASE_URL = 'YOUR_SUPABASE_URL';
+const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
 
 const isConfigured = SUPABASE_URL && SUPABASE_URL !== 'YOUR_SUPABASE_URL' &&
                       SUPABASE_ANON_KEY && SUPABASE_ANON_KEY !== 'YOUR_SUPABASE_ANON_KEY';
@@ -79,6 +79,15 @@ export const Store = {
   async signOut() {
     if (!supabase) return;
     await supabase.auth.signOut();
+  },
+  async isAdmin() {
+    // Local mode has no real auth system — treat the demo as admin-accessible.
+    if (!supabase) return true;
+    const user = await this.getCurrentUser();
+    if (!user) return false;
+    const { data, error } = await supabase.from('profiles').select('is_admin').eq('id', user.id).single();
+    if (error) { console.error(error); return false; }
+    return !!data?.is_admin;
   },
 
   // ---------- Products ----------
