@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Dashboard · E‑Store</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>tailwind.config = { darkMode: 'class', theme: { extend: { colors: { primary: '#ef4444' } } } };</script>
+<style>
+  body{font-family:'Inter',sans-serif;background:#f8fafc;color:#0f172a;transition:background-color .3s,color .3s}
+  html.dark body{background:#1e293b;color:#f1f5f9}
+  .sidebar::-webkit-scrollbar{display:none}
+  .sidebar{-ms-overflow-style:none;scrollbar-width:none}
+  .status-pending{color:#f97316}
+  .status-shipped{color:#2563eb}
+  .status-delivered{color:#10b981}
+  .toast{position:fixed;top:1rem;right:1rem;padding:.75rem 1.25rem;border-radius:.5rem;box-shadow:0 4px 6px -1px rgb(0 0 0/.15);transform:translateY(-120%);opacity:0;transition:transform .3s,opacity .3s;z-index:60}
+  .toast.show{transform:translateY(0);opacity:1}
+  .modal-overlay{transition:opacity .2s ease,visibility .2s ease}
+  .modal-overlay.hidden-modal{opacity:0;visibility:hidden;pointer-events:none}
+  .sidebar.closed{transform:translateX(-100%)}
+  @media(min-width:768px){.sidebar{transform:none!important}}
+</style>
+</head>
+<body>
+
+<header class="border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 fixed top-0 left-0 right-0 z-50">
+  <div class="max-w-7xl mx-auto px-4 flex items-center justify-between h-16">
+    <div class="flex items-center gap-3">
+      <button id="menuToggle" class="md:hidden p-2 rounded-lg bg-gray-100 dark:bg-gray-800" aria-label="Open menu">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+      </button>
+      <a href="#" class="text-xl font-semibold tracking-wider text-primary">Admin</a>
+    </div>
+    <div class="flex items-center gap-4">
+      <a href="index.html" class="text-xs text-gray-500 dark:text-gray-400 hover:text-primary">View storefront →</a>
+      <button id="modeToggle" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700" aria-label="Toggle dark mode">
+        <svg id="moonIcon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" class="hidden"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <svg id="sunIcon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
+      </button>
+      <div id="adminUserArea" class="text-sm"></div>
+    </div>
+  </div>
+</header>
+
+<!-- Login gate (shown when Supabase is configured and nobody's logged in) -->
+<div id="loginGate" class="hidden fixed inset-0 z-[60] flex items-center justify-center bg-gray-50 dark:bg-gray-900 p-4">
+  <div class="w-full max-w-sm rounded-lg bg-white dark:bg-gray-800 p-6 shadow-xl">
+    <h3 class="text-xl font-medium mb-4">Admin log in</h3>
+    <form id="gateForm" class="space-y-3">
+      <div>
+        <label class="block text-sm font-medium mb-1">Email</label>
+        <input required type="email" name="email" class="w-full rounded border px-3 py-2 text-sm bg-transparent focus:outline-none focus:ring-2 focus:ring-primary">
+      </div>
+      <div>
+        <label class="block text-sm font-medium mb-1">Password</label>
+        <input required type="password" name="password" minlength="6" class="w-full rounded border px-3 py-2 text-sm bg-transparent focus:outline-none focus:ring-2 focus:ring-primary">
+      </div>
+      <p id="gateError" class="hidden text-sm text-red-600"></p>
+      <button type="submit" class="w-full rounded-lg bg-primary text-white py-2 font-medium hover:bg-red-600 transition-colors">Log in</button>
+    </form>
+    <p class="text-xs text-gray-500 dark:text-gray-400 mt-3">No account yet? Sign up from the storefront's login button first — any signed-in account can access this demo admin. In production, gate this behind a proper admin role.</p>
+  </div>
+</div>
+
+<aside id="sidebar" class="sidebar closed md:closed:transform-none fixed left-0 top-16 h-[calc(100vh-4rem)] w-56 bg-gray-50 dark:bg-gray-900 transition-transform duration-300 z-40 overflow-y-auto border-r border-gray-200 dark:border-gray-700">
+  <nav class="p-3 space-y-1">
+    <a href="#analytics" data-tab="analytics" class="tab-link flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-gray-100 dark:hover:bg-gray-800">Analytics</a>
+    <a href="#products" data-tab="products" class="tab-link flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-gray-100 dark:hover:bg-gray-800">Products</a>
+    <a href="#orders" data-tab="orders" class="tab-link flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-gray-100 dark:hover:bg-gray-800">Orders</a>
+  </nav>
+</aside>
+
+<main class="md:ml-56 pt-20 px-4 pb-12 max-w-7xl mx-auto">
+
+  <!-- Analytics -->
+  <section id="analytics" class="tab-section">
+    <h2 class="text-2xl font-semibold mb-6">Analytics Overview</h2>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="bg-white dark:bg-gray-800 rounded-xl p-6 shadow-sm">
+        <span class="text-sm text-gray-500 dark:text-gray-400">Total Revenue</span>
+        <p id="statRevenue" class="text-2xl font-bold text-primary mt-1">$0.00</p>
+      </div>
+      <div class="bg-white dark:bg-gray-800 rounded-xl p-6 shadow-sm">
+        <span class="text-sm text-gray-500 dark:text-gray-400">Total Orders</span>
+        <p id="statOrders" class="text-2xl font-bold text-primary mt-1">0</p>
+      </div>
+      <div class="bg-white dark:bg-gray-800 rounded-xl p-6 shadow-sm">
+        <span class="text-sm text-gray-500 dark:text-gray-400">Products Listed</span>
+        <p id="statProducts" class="text-2xl font-bold text-primary mt-1">0</p>
+      </div>
+      <div class="bg-white dark:bg-gray-800 rounded-xl p-6 shadow-sm">
+        <span class="text-sm text-gray-500 dark:text-gray-400">Avg Order Value</span>
+        <p id="statAOV" class="text-2xl font-bold text-primary mt-1">$0.00</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Products -->
+  <section id="products" class="tab-section hidden">
+    <div class="flex items-center justify-between mb-4">
+      <h2 class="text-2xl font-semibold">Product Management</h2>
+      <button id="addProductBtn" class="inline-flex items-center gap-2 rounded-lg bg-primary text-white px-4 py-2.5 text-sm font-medium hover:bg-red-600 transition-colors">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+        Add New Product
+      </button>
+    </div>
+    <div class="overflow-x-auto rounded-lg bg-white dark:bg-gray-800 shadow-sm">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-b border-gray-200 dark:border-gray-700 text-left text-xs text-gray-500 dark:text-gray-400">
+            <th class="p-4">Image</th><th class="p-4">Name</th><th class="p-4">Category</th><th class="p-4">Stock</th><th class="p-4">Price</th><th class="p-4">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="productTbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Orders -->
+  <section id="orders" class="tab-section hidden">
+    <h2 class="text-2xl font-semibold mb-4">Orders</h2>
+    <div class="overflow-x-auto rounded-lg bg-white dark:bg-gray-800 shadow-sm">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-b border-gray-200 dark:border-gray-700 text-left text-xs text-gray-500 dark:text-gray-400">
+            <th class="p-4">Order ID</th><th class="p-4">Customer</th><th class="p-4">Status</th><th class="p-4">Total</th><th class="p-4">Update</th>
+          </tr>
+        </thead>
+        <tbody id="ordersTbody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<!-- Add/Edit Product Modal -->
+<div id="productModal" class="modal-overlay hidden-modal fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+  <div class="w-full max-w-lg rounded-lg bg-white dark:bg-gray-800 p-6 shadow-xl max-h-[90vh] overflow-y-auto">
+    <div class="flex items-center justify-between mb-4">
+      <h3 id="productModalTitle" class="text-xl font-medium">Add New Product</h3>
+      <button id="closeProductModalBtn" class="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700" aria-label="Close">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6L6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <form id="productForm" class="space-y-4">
+      <input type="hidden" name="id">
+      <div>
+        <label class="block text-sm font-medium mb-1">Product Title</label>
+        <input required name="title" class="w-full rounded border px-3 py-2 text-sm bg-transparent focus:outline-none focus:ring-2 focus:ring-primary">
+      </div>
+      <div>
+        <label class="block text-sm font-medium mb-1">Description</label>
+        <textarea name="description" rows="2" class="w-full rounded border px-3 py-2 text-sm bg-transparent focus:outline-none focus:ring-2 focus:ring-primary"></textarea>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <div>
+          <label class="block text-sm font-medium mb-1">Category</label>
+          <select name="category" class="w-full rounded border px-3 py-2 text-sm bg-transparent focus:outline-none focus:ring-2 focus:ring-primary">
+            <option value="clothing">Clothing</option>
+            <option value="electronics">Electronics</option>
+            <option value="home">Home</option>
+            <option value="beauty">Beauty</option>
+            <option value="sports">Sports</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">SKU</label>
+          <input required name="sku" class="w-full rounded border px-3 py-2 text-sm bg-transparent focus:outline-none focus:ring-2 focus:ring-primary">
+        </div>
+      </div>
+      <div class="grid grid-cols-3 gap-3">
+        <div>
+          <label class="block text-sm font-medium mb-1">Price</label>
+          <input required type="number" step="0.01" min="0" name="price" class="w-full rounded border px-3 py-2 text-sm bg-transparent focus:outline-none focus:ring-2 focus:ring-primary">
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Compare price</label>
+          <input type="number" step="0.01" min="0" name="comparePrice" class="w-full rounded border px-3 py-2 text-sm bg-transparent focus:outline-none focus:ring-2 focus:ring-primary">
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Stock</label>
+          <input required type="number" min="0" name="stock" class="w-full rounded border px-3 py-2 text-sm bg-transparent focus:outline-none focus:ring-2 focus:ring-primary">
+        </div>
+      </div>
+      <div>
+        <label class="block text-sm font-medium mb-1">Image URL</label>
+        <input name="image" placeholder="https://..." class="w-full rounded border px-3 py-2 text-sm bg-transparent focus:outline-none focus:ring-2 focus:ring-primary">
+      </div>
+      <div class="flex gap-3 pt-2">
+        <button type="submit" class="flex-1 rounded-lg bg-primary text-white py-2 font-medium hover:bg-red-600 transition-colors">Save Product</button>
+        <button type="button" id="cancelProduct" class="flex-1 rounded-lg border border-gray-300 dark:border-gray-600 py-2 font-medium hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script type="module">
+import { Store } from './store-data.js';
+
+// ---------- Auth gate ----------
+const loginGate = document.getElementById('loginGate');
+const gateForm = document.getElementById('gateForm');
+async function checkAccess(){
+  if (!Store.isConfigured) { loginGate.classList.add('hidden'); renderAdminUser(null); return true; }
+  const user = await Store.getCurrentUser();
+  loginGate.classList.toggle('hidden', !!user);
+  renderAdminUser(user);
+  return !!user;
+}
+function renderAdminUser(user){
+  const el = document.getElementById('adminUserArea');
+  if (user) {
+    el.innerHTML = `<div class="flex items-center gap-2"><span class="hidden sm:inline text-gray-600 dark:text-gray-300">${user.email}</span><button id="adminLogout" class="text-primary hover:underline">Log out</button></div>`;
+    document.getElementById('adminLogout').addEventListener('click', async () => { await Store.signOut(); location.reload(); });
+  } else {
+    el.innerHTML = `<div class="w-8 h-8 rounded-full bg-gray-300 flex items-center justify-center text-sm font-medium">AV</div>`;
+  }
+}
+gateForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fd = new FormData(gateForm);
+  const errorEl = document.getElementById('gateError');
+  try {
+    await Store.signIn(fd.get('email'), fd.get('password'));
+    await checkAccess();
+    await renderEverything();
+  } catch (err) {
+    errorEl.textContent = err.message;
+    errorEl.classList.remove('hidden');
+  }
+});
+
+// ---------- Theme ----------
+Store.applyStoredTheme();
+syncThemeIcons();
+document.getElementById('modeToggle').addEventListener('click', () => { Store.toggleTheme(); syncThemeIcons(); });
+function syncThemeIcons(){
+  const isDark = document.documentElement.classList.contains('dark');
+  document.getElementById('moonIcon').classList.toggle('hidden', !isDark);
+  document.getElementById('sunIcon').classList.toggle('hidden', isDark);
+}
+
+// ---------- Sidebar / tabs ----------
+const sidebar = document.getElementById('sidebar');
+document.getElementById('menuToggle').addEventListener('click', () => sidebar.classList.toggle('closed'));
+document.querySelectorAll('.tab-link').forEach(link => link.addEventListener('click', (e) => {
+  e.preventDefault();
+  document.querySelectorAll('.tab-section').forEach(s => s.classList.add('hidden'));
+  document.getElementById(link.dataset.tab).classList.remove('hidden');
+  document.querySelectorAll('.tab-link').forEach(l => l.classList.remove('bg-gray-100','dark:bg-gray-800'));
+  link.classList.add('bg-gray-100','dark:bg-gray-800');
+  if (window.innerWidth < 768) sidebar.classList.add('closed');
+}));
+document.querySelector('.tab-link').classList.add('bg-gray-100','dark:bg-gray-800');
+
+// ---------- Analytics ----------
+async function renderAnalytics(){
+  const [orders, products] = await Promise.all([Store.getOrders(), Store.getProducts()]);
+  const revenue = orders.reduce((s,o) => s + o.total, 0);
+  document.getElementById('statRevenue').textContent = `$${revenue.toFixed(2)}`;
+  document.getElementById('statOrders').textContent = orders.length;
+  document.getElementById('statProducts').textContent = products.length;
+  document.getElementById('statAOV').textContent = `$${(orders.length ? revenue/orders.length : 0).toFixed(2)}`;
+}
+
+// ---------- Products table ----------
+async function renderProductTable(){
+  const products = await Store.getProducts();
+  document.getElementById('productTbody').innerHTML = products.map(p => `
+    <tr class="border-b border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700/40">
+      <td class="p-4"><img src="${p.image || 'https://via.placeholder.com/60'}" class="w-10 h-10 rounded object-cover"></td>
+      <td class="p-4 font-medium">${p.title}</td>
+      <td class="p-4 capitalize text-gray-500 dark:text-gray-400">${p.category || '-'}</td>
+      <td class="p-4">${Number(p.stock) > 0 ? `<span class="text-green-600">${p.stock} in stock</span>` : `<span class="text-red-600">Out of stock</span>`}</td>
+      <td class="p-4 font-medium">$${Number(p.price).toFixed(2)}</td>
+      <td class="p-4 space-x-2">
+        <button class="edit-btn text-blue-600 hover:underline" data-id="${p.id}">Edit</button>
+        <button class="delete-btn text-red-600 hover:underline" data-id="${p.id}">Delete</button>
+      </td>
+    </tr>`).join('') || `<tr><td colspan="6" class="p-6 text-center text-gray-500">No products yet.</td></tr>`;
+
+  document.querySelectorAll('.edit-btn').forEach(btn => btn.addEventListener('click', () => openProductModal(btn.dataset.id)));
+  document.querySelectorAll('.delete-btn').forEach(btn => btn.addEventListener('click', async () => {
+    if (confirm('Delete this product?')) {
+      await Store.deleteProduct(btn.dataset.id);
+      await renderProductTable();
+      await renderAnalytics();
+      showToast('Product removed.');
+    }
+  }));
+}
+
+// ---------- Product modal ----------
+const productModal = document.getElementById('productModal');
+const productForm = document.getElementById('productForm');
+async function openProductModal(id){
+  productForm.reset();
+  if (id) {
+    const products = await Store.getProducts();
+    const p = products.find(pr => pr.id === id);
+    document.getElementById('productModalTitle').textContent = 'Edit Product';
+    Object.entries(p).forEach(([k,v]) => { if (productForm.elements[k]) productForm.elements[k].value = v; });
+  } else {
+    document.getElementById('productModalTitle').textContent = 'Add New Product';
+  }
+  productModal.classList.remove('hidden-modal');
+}
+function closeProductModal(){ productModal.classList.add('hidden-modal'); }
+document.getElementById('addProductBtn').addEventListener('click', () => openProductModal(null));
+document.getElementById('closeProductModalBtn').addEventListener('click', closeProductModal);
+document.getElementById('cancelProduct').addEventListener('click', closeProductModal);
+
+productForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fd = new FormData(productForm);
+  const data = Object.fromEntries(fd.entries());
+  const payload = {
+    title: data.title,
+    description: data.description,
+    category: data.category,
+    sku: data.sku,
+    price: Number(data.price),
+    comparePrice: data.comparePrice ? Number(data.comparePrice) : null,
+    stock: Number(data.stock),
+    image: data.image || 'https://via.placeholder.com/400x300'
+  };
+  try {
+    if (data.id) {
+      await Store.updateProduct(data.id, payload);
+      showToast('Product updated.');
+    } else {
+      await Store.addProduct(payload);
+      showToast('Product added.');
+    }
+    closeProductModal();
+    await renderProductTable();
+    await renderAnalytics();
+  } catch (err) {
+    showToast('Error: ' + err.message);
+  }
+});
+
+// ---------- Orders table ----------
+async function renderOrders(){
+  const orders = await Store.getOrders();
+  document.getElementById('ordersTbody').innerHTML = orders.map(o => `
+    <tr class="border-b border-gray-100 dark:border-gray-700">
+      <td class="p-4 font-medium">${o.id}</td>
+      <td class="p-4">${o.customer?.name || '—'}</td>
+      <td class="p-4"><span class="status-${o.status} capitalize">${o.status}</span></td>
+      <td class="p-4 font-medium">$${o.total.toFixed(2)}</td>
+      <td class="p-4">
+        <select class="status-select rounded border px-2 py-1 text-xs bg-transparent" data-id="${o.id}">
+          <option value="pending" ${o.status==='pending'?'selected':''}>Pending</option>
+          <option value="shipped" ${o.status==='shipped'?'selected':''}>Shipped</option>
+          <option value="delivered" ${o.status==='delivered'?'selected':''}>Delivered</option>
+        </select>
+      </td>
+    </tr>`).join('') || `<tr><td colspan="5" class="p-6 text-center text-gray-500">No orders yet — place one from the storefront.</td></tr>`;
+
+  document.querySelectorAll('.status-select').forEach(sel => sel.addEventListener('change', async () => {
+    await Store.updateOrderStatus(sel.dataset.id, sel.value);
+    await renderOrders();
+    showToast('Order status updated.');
+  }));
+}
+
+// ---------- Toast ----------
+function showToast(msg){
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.className = 'toast show bg-gray-900 text-white dark:bg-white dark:text-gray-900';
+  setTimeout(() => toast.classList.remove('show'), 2500);
+}
+
+// ---------- Init ----------
+async function renderEverything(){
+  await renderAnalytics();
+  await renderProductTable();
+  await renderOrders();
+}
+(async () => {
+  await checkAccess();
+  await renderEverything();
+})();
+window.addEventListener('storage', renderEverything);
+</script>
+</body>
+</html>
