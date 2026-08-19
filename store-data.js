@@ -14,8 +14,8 @@
    ========================================================= */
 
 // ---- 1. Fill these in to go live with Supabase ----------
-const SUPABASE_URL = 'YOUR_SUPABASE_URL';
-const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
+const SUPABASE_URL = 'https://nucxymmuonxrcadomeij.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_mBaLFv4uFb62RUwawpOW3w_FVKKkkl8';
 
 const isConfigured = SUPABASE_URL && SUPABASE_URL !== 'YOUR_SUPABASE_URL' &&
                       SUPABASE_ANON_KEY && SUPABASE_ANON_KEY !== 'YOUR_SUPABASE_ANON_KEY';
